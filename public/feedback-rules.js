@@ -1,7 +1,11 @@
 (function(root){
  'use strict';
  const version='feedback-v1',threshold=70;
- const textComplete=value=>typeof value==='string'&&(value.match(/[\p{L}\p{N}]/gu)||[]).length>=10;
+ const textCount=value=>typeof value==='string'?(value.match(/[\p{L}\p{N}]/gu)||[]).length:0;
+ const lengthIssue=value=>textCount(value)<=10?'內容太少，請增加一些內容，寫成 11～24 字。':textCount(value)>=25?'內容太多，請修正得更簡潔，保留重點並縮為 11～24 字。':'';
+ const textComplete=value=>!lengthIssue(value);
+ const aiOptions=['沒有用','因材網學科領域夥伴','因材網通用型e度','自然學科e度','生成式ai gemini','生成式ai chatgpt'];
+ const aiComplete=choices=>Array.isArray(choices)&&choices.length>0&&choices.every(n=>Number.isInteger(n)&&n>=0&&n<aiOptions.length)&&new Set(choices).size===choices.length&&(!choices.includes(0)||choices.length===1);
  const rubric=[
   [
    [[/陽光|光能|日照|太陽/,'說明能量從陽光或光能而來。'],[/電能|發電|電力|電流/,'交代光能如何成為電能。'],[/轉換|供給|供應|驅動|帶動|運轉/,'說明能量轉換或供風扇運轉的過程。']],
@@ -36,7 +40,7 @@
  }
  function measurementReview(rows){
   const issues=[],strengths=[];let score=0;
-  if(!measurementsComplete(rows))return {score:0,passed:false,issues:['請填妥 0～10 分鐘的 55 個數值欄位，V 須大於 0，其他值不得為負；第 5、10 分鐘觀察各至少 10 個字。'],strengths};
+  if(!measurementsComplete(rows))return {score:0,passed:false,issues:['請填妥 0～10 分鐘的 55 個數值欄位，V 須大於 0，其他值不得為負。',...[5,10].filter(m=>lengthIssue(rows?.[m+'-obs'])).map(m=>'第 '+m+' 分鐘觀察：'+lengthIssue(rows?.[m+'-obs']))],strengths};
   score=40;strengths.push('11 筆數值與兩次觀察紀錄齊全。');
   const power=[];for(let m=0;m<=10;m++){const v=+rows[m+'-v'],a=+rows[m+'-a'],p=+rows[m+'-w'];if(Math.abs(p-v*a)>Math.max(.05,Math.abs(v*a)*.2))power.push(m)}
   if(power.length)issues.push('第 '+power.join('、')+' 分鐘的 W 與 V × A 差距偏大，請核對抄錄、單位與取樣時間。');else{score+=30;strengths.push('各筆功率與 V × A 大致一致。')}
@@ -48,7 +52,8 @@
  }
  function textReview(i,j,lab){
   const raw=(lab.answers||{})[i+'-'+j],text=typeof raw==='string'?raw:'',issues=[],strengths=[];let score=0,blocking=false;
-  if(textComplete(text)){score=25;strengths.push('已填寫足夠的基本說明。')}else issues.push('請至少寫 10 個中文字或英數字，並以自己的話具體說明。');
+  if(!textComplete(text))return {score:0,passed:false,issues:[lengthIssue(text)],strengths};
+  score=25;strengths.push('已用 11～24 字寫出基本說明。');
   for(const [pattern,advice] of rubric[i][j])if(pattern.test(text)){score+=25}else issues.push(advice);
   const compact=text.replace(/[\s\p{P}\p{S}]/gu,'');
   if(compact.length>=10&&new Set(compact).size<4){issues.push('內容有大量重複字元，請改成具體、可理解的回答。');blocking=true}
@@ -59,12 +64,12 @@
   return {score,passed:textComplete(text)&&score>=threshold&&!blocking,issues,strengths};
  }
  function screenshotReview(images){const passed=Array.isArray(images)&&images.length>=1&&images.length<=5&&images.every(s=>s&&typeof s.id==='string'&&/^[a-f0-9-]{36}$/.test(s.id)&&['image/png','image/jpeg','image/webp'].includes(s.type)&&Number(s.size)>0&&Number(s.size)<=8*1024*1024);return {score:passed?100:0,passed,issues:passed?[]:['請貼上並送出至少一張自己的 e度 AI 互動截圖。'],strengths:passed?['已收到圖片，互動內容由教師檢視。']:[]}}
- function review(i,lab={}){if(i===4){const task=screenshotReview(lab.screenshots);return {version,threshold:0,score:task.score,passed:task.passed,tasks:[task]}}const tasks=Array.from({length:3},(_,j)=>i===2&&j===1?measurementReview(lab.rows):textReview(i,j,lab));return {version,threshold,score:Math.round(tasks.reduce((a,t)=>a+t.score,0)/3),passed:tasks.every(t=>t.passed),tasks}}
- function fingerprint(i,lab={}){const raw=JSON.stringify(i===4?{version:'screenshots-v1',ids:(Array.isArray(lab.screenshots)?lab.screenshots:[]).map(s=>s?.id||'').sort()}:{version,answers:Array.from({length:3},(_,j)=>(lab.answers||{})[i+'-'+j]||''),rows:i===2?Array.from({length:11},(_,m)=>['v','a','w','mah','wh','obs'].map(k=>(lab.rows||{})[m+'-'+k]||'')):null});let h=2166136261;for(let k=0;k<raw.length;k++)h=Math.imul(h^raw.charCodeAt(k),16777619);return (h>>>0).toString(16)}
+ function review(i,lab={}){const tasks=i===4?[screenshotReview(lab.screenshots)]:Array.from({length:3},(_,j)=>i===2&&j===1?measurementReview(lab.rows):textReview(i,j,lab));tasks.forEach((task,j)=>{if(!aiComplete(lab.aiUse?.[i+'-'+j])){task.passed=false;task.issues.push('請勾選本題是否使用 AI；「沒有用」不可與其他選項同選。')}});const passed=tasks.every(t=>t.passed),baseScore=Math.round(tasks.reduce((a,t)=>a+t.score,0)/tasks.length),bonus=passed&&tasks.some((_,j)=>lab.aiUse?.[i+'-'+j]?.some(n=>[1,2,3].includes(n)))?5:0;return {version,threshold:i===4?0:threshold,baseScore,bonus,score:Math.min(100,baseScore+bonus),passed,tasks}}
+ function fingerprint(i,lab={}){const raw=JSON.stringify(i===4?{version:'screenshots-v1',aiUse:lab.aiUse?.['4-0']||[],ids:(Array.isArray(lab.screenshots)?lab.screenshots:[]).map(s=>s?.id||'').sort()}:{version,textPolicy:'11-24',aiUse:Array.from({length:3},(_,j)=>lab.aiUse?.[i+'-'+j]||[]),answers:Array.from({length:3},(_,j)=>(lab.answers||{})[i+'-'+j]||''),rows:i===2?Array.from({length:11},(_,m)=>['v','a','w','mah','wh','obs'].map(k=>(lab.rows||{})[m+'-'+k]||'')):null});let h=2166136261;for(let k=0;k<raw.length;k++)h=Math.imul(h^raw.charCodeAt(k),16777619);return (h>>>0).toString(16)}
  function progress(lab={}){
   const tasks=Array.from({length:5},(_,i)=>Array(i===4?1:3).fill(false)),unlocked=[true,false,false,false,true],reports=[];
   for(let i=0;i<5;i++){if(i>0&&i<4)unlocked[i]=unlocked[i-1]&&tasks[i-1].every(Boolean);const report=review(i,lab);reports.push(report);const submission=(lab.submissions||{})[i];if(unlocked[i]&&submission&&submission.version===version&&submission.fingerprint===fingerprint(i,lab))tasks[i]=report.tasks.map(t=>t.passed)}
   return {tasks,unlocked,counts:tasks.map(a=>a.filter(Boolean).length),reports};
  }
- root.SolarProgress={version,threshold,textComplete,measurementsComplete,review,fingerprint,progress};
+ root.SolarProgress={version,threshold,textCount,lengthIssue,textComplete,aiOptions,aiComplete,measurementsComplete,review,fingerprint,progress};
 })(typeof window==='undefined'?globalThis:window);

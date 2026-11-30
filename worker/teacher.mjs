@@ -15,6 +15,7 @@ async function teacherRoute(request,env){
   await env.DB.prepare('DELETE FROM teacher_login_attempts WHERE attempt_key = ?').bind(key).run();const token=crypto.randomUUID()+crypto.randomUUID();await env.DB.prepare('INSERT INTO teacher_sessions (token_hash, expires_at) VALUES (?, ?)').bind(await hash(token),Date.now()+3600000).run();return json({token,expiresIn:3600,resetVersion:await resetVersion(env)});
  }
  const session=await teacherSession(request,env);if(!session)return json({error:'請先登入教師管理。'},401);
+ if(path==='/api/teacher/ai-usage'&&request.method==='GET'){const result=await env.DB.prepare('SELECT student_id, island, task, choices_json, updated_at FROM ai_disclosures ORDER BY student_id, island, task').all();return json({records:result.results||[]})}
  if(path==='/api/teacher/status'&&request.method==='GET'){
   const data=await summary(env),nonce=crypto.randomUUID();await env.DB.prepare('UPDATE teacher_sessions SET reset_nonce_hash = ? WHERE token_hash = ?').bind(await hash(nonce),session.token_hash).run();
   return json({resetVersion:data.resetVersion,resetNonce:nonce,totalStudents:ROSTER.length,counts:data.islands.map(a=>a.length),totalCompletions:data.islands.reduce((a,r)=>a+r.length,0)});
@@ -26,7 +27,7 @@ async function teacherRoute(request,env){
   if(Number(claim.meta?.changes??claim.changes)!==1)return json({error:'清除確認已使用或到期，請重新讀取管理頁面。'},409);
   await env.DB.batch([
    env.DB.prepare("INSERT INTO classroom_meta (key, value) VALUES ('reset_version', 1) ON CONFLICT(key) DO UPDATE SET value = value + 1"),
-   env.DB.prepare('DELETE FROM completions'),env.DB.prepare('DELETE FROM battery_completions'),env.DB.prepare('DELETE FROM screenshots'),env.DB.prepare('DELETE FROM screenshot_completions'),env.DB.prepare('DELETE FROM sessions'),env.DB.prepare('DELETE FROM teacher_sessions'),env.DB.prepare('DELETE FROM teacher_login_attempts')
+   env.DB.prepare('DELETE FROM ai_disclosures'),env.DB.prepare('DELETE FROM completions'),env.DB.prepare('DELETE FROM battery_completions'),env.DB.prepare('DELETE FROM screenshots'),env.DB.prepare('DELETE FROM screenshot_completions'),env.DB.prepare('DELETE FROM sessions'),env.DB.prepare('DELETE FROM teacher_sessions'),env.DB.prepare('DELETE FROM teacher_login_attempts')
   ]);
   await clearScreenshotObjects(env,body.resetVersion);
   return json({ok:true,resetVersion:await resetVersion(env),message:'已清除全班學習資料。所有裝置下次連線會重設作答、評分與登入狀態。'});

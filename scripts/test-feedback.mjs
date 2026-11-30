@@ -7,11 +7,29 @@ submitStage(lab,rules,0);assert.equal(rules.progress(lab).counts[0],3);assert.eq
 for(let i=1;i<4;i++){assert.equal(rules.review(i,lab).passed,true,'Fixture stage '+i+' passes rubric');submitStage(lab,rules,i)}assert.equal(rules.progress(lab).counts.join(','),'3,3,3,3,0');
 const poor=goodLab();poor.answers['0-0']='我覺得這個活動非常好玩希望趕快完成學習';assert.equal(rules.review(0,poor).passed,false);assert.ok(rules.review(0,poor).tasks[0].issues.length>0);submitStage(poor,rules,0);assert.equal(rules.progress(poor).unlocked[1],false);
 poor.answers['0-0']='太陽能板把陽光轉換成電能，供應風扇運轉';assert.equal(rules.review(0,poor).passed,true);assert.equal(rules.progress(poor).counts[0],0,'Editing invalidates the previous submission');submitStage(poor,rules,0);assert.equal(rules.progress(poor).counts[0],3);
-const arithmetic=goodLab();arithmetic.answers['1-1']='5000 × 3.7 ÷ 1000 = 185 Wh，這是由容量換算的電能';assert.equal(rules.review(1,arithmetic).passed,false);assert.match(rules.review(1,arithmetic).tasks[1].issues.join(''),/換算算式/);
+const arithmetic=goodLab();arithmetic.answers['1-1']='5000×3.7÷1000＝185Wh';assert.equal(rules.review(1,arithmetic).passed,false);assert.match(rules.review(1,arithmetic).tasks[1].issues.join(''),/換算算式/);
 const duplicate=goodLab();duplicate.answers['0-1']=duplicate.answers['0-0'];assert.equal(rules.review(0,duplicate).tasks[0].passed,false);assert.match(rules.review(0,duplicate).tasks[1].issues.join(''),/完全相同/);
 const data=goodLab();data.rows['7-w']='50';assert.equal(rules.review(2,data).tasks[1].passed,false);assert.match(rules.review(2,data).tasks[1].issues.join(''),/V × A/);data.rows['7-w']='4';data.rows['9-mah']='0';assert.match(rules.review(2,data).tasks[1].issues.join(''),/下降/);data.rows['7-w']='';assert.equal(rules.measurementsComplete(data.rows),false);
 lab.answers['0-1']='';assert.equal(rules.progress(lab).counts.join(','),'0,0,0,0,0','Earlier draft changes lock subsequent stages');
 assert.equal(rules.textComplete('          '),false);assert.equal(rules.textComplete('！！！！！？？？？？'),false);
+for(const n of [10,11,24,25]){
+ const sample='陽光轉換電能供風扇運轉'+'內容'.repeat(20),answer=sample.slice(0,n);
+ assert.equal(rules.textComplete(answer),n>10&&n<25,'Strict length boundary '+n);
+ const boundary=goodLab();boundary.answers['0-0']=answer;
+ const report=rules.review(0,boundary).tasks[0];assert.equal(report.passed,n>10&&n<25);
+ if(n===10)assert.match(report.issues.join(''),/太少.*增加/);
+ if(n===25)assert.match(report.issues.join(''),/太多.*簡潔/);
+ boundary.rows['5-obs']=answer;assert.equal(rules.measurementsComplete(boundary.rows),n>10&&n<25);
+}
+assert.equal(rules.textCount('陽 光，ABC 123！'),8,'Whitespace and punctuation do not count');
+assert.equal(rules.textComplete('𠮷'.repeat(11)),true,'Unicode characters count once');
+const longObservation=goodLab();longObservation.rows['10-obs']='溫度正常沒有異味風扇運轉穩定'.repeat(3);assert.match(rules.review(2,longObservation).tasks[1].issues.join(''),/第 10 分鐘觀察.*太多.*簡潔/);
+const disclosed=goodLab();delete disclosed.aiUse['0-0'];assert.equal(rules.review(0,disclosed).passed,false);assert.match(rules.review(0,disclosed).tasks[0].issues.join(''),/勾選/);
+for(const choices of [[0,2],[],[6],['2'],[2,2]])assert.equal(rules.aiComplete(choices),false);
+assert.equal(rules.aiComplete([1,2,3]),true);disclosed.aiUse['0-0']=[1,2,3];assert.equal(rules.review(0,disclosed).bonus,5);assert.equal(rules.review(0,disclosed).score,100,'Bonus capped at 100');
+disclosed.answers['0-0']='陽光轉換供風扇運轉我的解釋';assert.equal(rules.review(0,disclosed).score,97,'Five encouragement points added to base score');
+disclosed.answers['0-0']='太少';assert.equal(rules.review(0,disclosed).bonus,0,'Bonus cannot bypass length or content gates');
+const changedAi=goodLab();submitStage(changedAi,rules,0);changedAi.aiUse['0-0']=[2];assert.equal(rules.progress(changedAi).counts[0],0,'Changing AI disclosure requires resubmission');
+changedAi.aiUse['0-0']=[4,5];assert.equal(rules.review(0,changedAi).bonus,0,'Only the three requested e度 tools earn bonus');
 const roster=JSON.parse(fs.readFileSync('public/roster.json','utf8').replace(/^\uFEFF/,''));assert.equal(roster.length,22);assert.equal(new Set(roster.map(s=>s.id)).size,22);
 console.log('Passed: submission gates, scoring feedback, weak/repeated answers, arithmetic errors, measurement consistency and 22-student roster.');
-

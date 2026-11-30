@@ -13,4 +13,7 @@ const pagesLogin=await worker.fetch(new Request(origin+'/api/login',{method:'POS
 preflight=await worker.fetch(new Request(origin+'/api/login',{method:'OPTIONS',headers:{Origin:'https://untrusted.example'}}),env);assert.equal(preflight.status,403);assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),null);
 const blocked=await worker.fetch(new Request(origin+'/api/login',{method:'POST',headers:{Origin:'https://untrusted.example','Content-Type':'application/json'},body:JSON.stringify({studentId:'1'})}),env);assert.equal(blocked.status,403);
 console.log('Passed: GitHub Pages CORS preflight and login; unrelated origins rejected.');
+const third=await call('/api/login',{studentId:'3'});token=third.data.token;
+for(const n of [10,25]){const limited=goodLab();limited.answers['0-0']=('陽光轉換電能供風扇運轉'+'內容'.repeat(20)).slice(0,n);submitStage(limited,globalThis.SolarProgress,0);limited.feedback={0:{report:{score:100,passed:true}}};const blockedLength=await call('/api/progress',{lab:limited});assert.equal(blockedLength.data.islands[0].some(s=>s.id==='3'),false,'Server blocks out-of-range '+n+' characters');}
+console.log('Passed: server enforces strict 11–24 character limit.');
 
