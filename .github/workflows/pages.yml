@@ -29,6 +29,7 @@ jobs:
           node scripts/test-backend.mjs
           node scripts/test-teacher.mjs
           node scripts/test-screenshots.mjs
+          node scripts/test-rotation.mjs
       - name: Build GitHub Pages
         run: node scripts/build-pages.mjs
       - uses: actions/configure-pages@v5

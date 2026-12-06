@@ -5,6 +5,7 @@ const allowedOrigin=request=>{const origin=request.headers.get('Origin');return 
 async function handleRequest(request,env){
  const url=new URL(request.url),path=url.pathname;
  try{
+  if(path.startsWith('/api/rotation/')||path==='/api/teacher/rotation')return await rotationRoute(request,env);
   if(path.startsWith('/api/screenshots')||path==='/api/teacher/screenshots')return await screenshotRoute(request,env);
   if(path.startsWith('/api/teacher/'))return await teacherRoute(request,env);
   if(path==='/api/roster'&&request.method==='GET')return json({students:ROSTER});
@@ -33,7 +34,7 @@ async function handleRequest(request,env){
   if(path.startsWith('/api/'))return json({error:'找不到此服務。'},404);
   if(request.method!=='GET'&&request.method!=='HEAD')return new Response('Method not allowed',{status:405});
   const asset=ASSETS[path==='/'?'/index.html':path];if(!asset)return new Response('Not found',{status:404});
-  return new Response(request.method==='HEAD'?null:asset.body,{headers:{'Content-Type':asset.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"}});
+  return new Response(request.method==='HEAD'?null:asset.body,{headers:{'Content-Type':asset.type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"}});
  }catch(error){return json({error:'名單服務暫時無法使用，請稍後再試。'},503)}
 }
 export default {async fetch(request,env){

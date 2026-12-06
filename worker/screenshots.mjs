@@ -16,7 +16,7 @@ async function screenshotRoute(request,env){
  const fileMatch=path.match(/^\/api\/screenshots\/([a-f0-9-]{36})$/);
  if(fileMatch){const row=await env.DB.prepare('SELECT * FROM screenshots WHERE id = ?').bind(fileMatch[1]).first();if(!row||!teacher&&row.student_id!==student?.student_id)return json({error:'找不到可存取的截圖。'},404);
   if(request.method==='GET'){const object=await env.BUCKET.get(row.object_key);if(!object)return json({error:'圖片不存在。'},404);return new Response(object.body,{headers:{'Content-Type':row.mime_type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'inline; filename="screenshot.'+(row.mime_type==='image/png'?'png':row.mime_type==='image/jpeg'?'jpg':'webp')+'"'}})}
-  if(request.method==='DELETE'){if(!allowedOrigin(request))return json({error:'來源不允許。'},403);await env.DB.batch([env.DB.prepare('DELETE FROM screenshots WHERE id = ?').bind(row.id),env.DB.prepare('DELETE FROM screenshot_completions WHERE student_id = ?').bind(row.student_id)]);await env.BUCKET.delete(row.object_key);return json({ok:true,...await summary(env)})}
+  if(request.method==='DELETE'){if(!allowedOrigin(request))return json({error:'來源不允許。'},403);await env.DB.batch([env.DB.prepare('DELETE FROM screenshots WHERE id = ?').bind(row.id),env.DB.prepare('DELETE FROM rotation_completions WHERE student_id = ? AND island = 4').bind(row.student_id),env.DB.prepare('DELETE FROM screenshot_completions WHERE student_id = ?').bind(row.student_id)]);await env.BUCKET.delete(row.object_key);return json({ok:true,...await summary(env)})}
  }
  if(path==='/api/screenshots'&&request.method==='POST'){
   if(!student||!allowedOrigin(request))return json({error:'請由學生本人登入後貼圖。'},403);
