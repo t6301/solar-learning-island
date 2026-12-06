@@ -4,7 +4,7 @@
  [
   {title:'W 觀看影片與觀察重點',fields:[f('watched','我已完整觀看指定影片','check'),f('watchNotes','W 影片中我觀察到的重點（11～24字）','short')]},
   {title:'S 我的結論',fields:[f('conclusion','S 看完影片後，我得到的結論（11～24字）','short')]},
-  {title:'Q 我的提問',fields:[f('question','Q 我還想知道或想進一步查證的問題（11～24字）','short')]}
+  {title:'Q 我的提問',fields:[f('question','Q 我的提問（不限字數；沒有問題可填「暫時沒有問題」）','open')]}
  ],[
   {title:'讀懂實物標示',fields:[f('labelSource','標示資料來源','select',[['actual','本組行動電源實物'],['teacher','教師提供的標示照片或資料卡']]),f('labelName','器材名稱或資料卡編號','text'),f('capacity','容量（mAh）','number'),f('voltage','該容量對應電壓（V）','number'),f('rated','額定容量與對應電壓；沒有標示請寫未標示','text'),f('output','USB 輸出電壓、電流與規格','text'),f('labelReason','為什麼不同電壓下的 mAh 不能直接比較？')]},
   {title:'先手算 Wh，再查證',fields:[f('labelWh','標示電能（Wh）','number'),f('conversionWork','完整換算式、代入數值、結果與單位','math'),f('conversionReason','說明各數值的意義、換算理由與核對方式')]},

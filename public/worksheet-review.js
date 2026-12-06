@@ -12,6 +12,7 @@
     else if(field.kind==='number'||field.kind==='signed')valid=number(v,field.kind==='signed'?-Infinity:0);
     else if(field.kind==='select')valid=field.options.some(([key])=>key===v);
     else if(field.kind==='short')valid=!R.lengthIssue(v);
+    else if(field.kind==='open')valid=typeof v==='string'&&v.trim().length>0;
     else valid=typeof v==='string'&&R.count(v)>=(field.kind==='long'?20:field.kind==='math'?8:2);
     if(!valid)issues.push(field.label+'：請完整填寫'+(field.kind==='long'?'自己的說明，至少20個中文字或英數字，不限24字。':field.kind==='math'?'算式、數值、結果與單位。':'。'));
    }

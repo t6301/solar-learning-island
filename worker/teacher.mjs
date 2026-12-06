@@ -18,7 +18,11 @@ async function teacherRoute(request,env){
  if(path==='/api/teacher/ai-usage'&&request.method==='GET'){const result=await env.DB.prepare('SELECT student_id, island, task, choices_json, updated_at FROM ai_disclosures ORDER BY student_id, island, task').all();return json({records:result.results||[]})}
  if(path==='/api/teacher/status'&&request.method==='GET'){
   const data=await summary(env),nonce=crypto.randomUUID();await env.DB.prepare('UPDATE teacher_sessions SET reset_nonce_hash = ? WHERE token_hash = ?').bind(await hash(nonce),session.token_hash).run();
-  return json({resetVersion:data.resetVersion,resetNonce:nonce,totalStudents:ROSTER.length,counts:data.islands.map(a=>a.length),totalCompletions:data.islands.reduce((a,r)=>a+r.length,0)});
+  const drafts=(await env.DB.prepare('SELECT lab_json FROM rotation_drafts').all()).results||[],completions=(await env.DB.prepare('SELECT island FROM worksheet_completions').all()).results||[],images=await env.DB.prepare('SELECT COUNT(*) AS n FROM screenshots').first();
+  const currentCounts=Array.from({length:6},(_,i)=>completions.filter(row=>row.island===i).length);
+  const labs=drafts.map(row=>{try{return JSON.parse(row.lab_json)}catch{return {}}});
+  const currentRecords={drafts:drafts.length,screenshots:Number(images?.n||0),completedIslands:completions.length,entryReceipts:labs.filter(lab=>lab.entryGate?.submission).length,aiTasks:labs.reduce((sum,lab)=>sum+Object.values(lab.stations||{}).reduce((n,entry)=>n+Object.values(entry.aiUse||{}).filter(choices=>SolarProgress.aiComplete(choices)).length,0),0)};
+  return json({resetVersion:data.resetVersion,resetNonce:nonce,totalStudents:ROSTER.length,counts:data.islands.map(a=>a.length),totalCompletions:data.islands.reduce((a,r)=>a+r.length,0),currentCounts,currentRecords});
  }
  if(path==='/api/teacher/reset'&&request.method==='POST'){
   if(body.confirmation!=='清除所有學習資料')return json({error:'請勾選確認清除範圍後再操作。'},400);
