@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';import vm from 'node:vm';
 import worker from '../dist/server/index.js';
 import {localDatabase} from './local-db.mjs';import {localBucket} from './local-bucket.mjs';
 const R=globalThis.Rotation,env={DB:localDatabase(),BUCKET:localBucket(),TEACHER_PASSWORD:'rotation-test-only'},origin='https://classroom.test';
+// Exercise the actual browser read function for a fresh, signed-out tab, not only student fixtures.
+const ui=fs.readFileSync('public/rotation-ui.js','utf8'),readSource=ui.split('\n').find(line=>line.startsWith('readLab=function'));
+const anonymous={rotationContext:null,rotationStudent:()=>undefined,Rotation:R};vm.createContext(anonymous);vm.runInContext(readSource,anonymous);assert.equal(anonymous.readLab().version,R.version);assert.equal(Object.keys(anonymous.readLab().stations).length,0);
 async function call(path,body,token=''){const r=await worker.fetch(new Request(origin+path,{method:body?'POST':'GET',headers:{Origin:origin,Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()}}
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aM6sAAAAASUVORK5CYII=','base64');
 function fixture(i){return [

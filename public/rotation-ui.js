@@ -7,7 +7,7 @@ function rotationStudent(){return classroomSession?.student}
 function rotationKey(id){return 'solar-lab-rotation-student-'+id}
 function cachedRotation(id){try{return JSON.parse(localStorage.getItem(rotationKey(id))||'null')}catch{return null}}
 function rotationCache(){if(rotationContext)localStorage.setItem(rotationKey(rotationContext.id),JSON.stringify(rotationContext))}
-readLab=function(){return rotationContext?.id===rotationStudent()?.id?rotationContext.lab:{version:Rotation.version,stations:{}}};
+readLab=function(){return rotationContext&&rotationContext.id===rotationStudent()?.id?rotationContext.lab:{version:Rotation.version,stations:{}}};
 writeLab=function(lab){if(!rotationContext||rotationContext.id!==rotationStudent()?.id)return;rotationContext.lab=lab;rotationContext.dirty=true;rotationCache();clearTimeout(rotationSaveTimer);rotationSaveTimer=setTimeout(()=>saveRotation(),900)};
 function rotationEntry(i){return readLab().stations?.[i]||{}}
 function editRotation(i,patch){const lab=readLab();lab.stations=lab.stations||{};lab.stations[i]={...lab.stations[i],...patch};writeLab(lab)}
