@@ -59,6 +59,6 @@
   const passed=tasks.every(t=>t.passed),bonus=passed&&tasks.some((_,j)=>entry.aiUse?.[j]?.some(n=>[1,2,3].includes(n)))?5:0;
   return {passed,tasks,issues:tasks.flatMap((t,j)=>t.issues.map(s=>'第'+(j+1)+'題：'+s)),strengths:passed?['資料完整性與可重算的數值已檢核；推理、AI查證品質及正式成績由教師判讀。']:[],bonus,teacherReview:true};
  }
- function progress(lab={},images=[],reference=null){const reports=Array.from({length:6},(_,i)=>review(i,lab.stations?.[i],images,lab,reference));const counts=reports.map((r,i)=>W.entryPassed(lab,images)&&lab.stations?.[i]?.submission?.version===R.version&&lab.stations[i].submission.fingerprint===R.fingerprint(lab.stations[i])?r.tasks.filter(t=>t.passed).length:0);return {reports,counts}}
+ function progress(lab={},images=[],reference=null){const reports=Array.from({length:6},(_,i)=>review(i,lab.stations?.[i],images,lab,reference));const counts=reports.map((r,i)=>(i!==3||lab.stations?.[i]?.analysisMode==='own')&&W.entryPassed(lab,images)&&lab.stations?.[i]?.submission?.version===R.version&&lab.stations[i].submission.fingerprint===R.fingerprint(lab.stations[i])?r.tasks.filter(t=>t.passed).length:0);return {reports,counts}}
  R.review=review;R.progress=progress;
 })(typeof window==='undefined'?globalThis:window);
