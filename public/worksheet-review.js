@@ -11,10 +11,12 @@
     if(field.kind==='check')valid=v===true;
     else if(field.kind==='number'||field.kind==='signed')valid=number(v,field.kind==='signed'?-Infinity:0);
     else if(field.kind==='select')valid=field.options.some(([key])=>key===v);
+    else if(field.kind==='short')valid=!R.lengthIssue(v);
     else valid=typeof v==='string'&&R.count(v)>=(field.kind==='long'?20:field.kind==='math'?8:2);
     if(!valid)issues.push(field.label+'：請完整填寫'+(field.kind==='long'?'自己的說明，至少20個中文字或英數字，不限24字。':field.kind==='math'?'算式、數值、結果與單位。':'。'));
    }
-   if(i!==4&&R.lengthIssue(entry['summary'+j]))issues.push('本題重點摘要：'+R.lengthIssue(entry['summary'+j]));
+   if(i===0&&task.fields.some(f=>f.kind==='short'&&R.lengthIssue(entry[f.key])))issues.push(R.lengthIssue(entry[task.fields.find(f=>f.kind==='short').key]));
+   if(![0,4].includes(i)&&R.lengthIssue(entry['summary'+j]))issues.push('本題重點摘要：'+R.lengthIssue(entry['summary'+j]));
    if(!root.SolarProgress.aiComplete(entry.aiUse?.[j]))issues.push('請如實勾選本題的 AI 使用情形。');
    return {title:task.title,issues,passed:false};
   });
@@ -51,11 +53,12 @@
    }
   }
   if(i===4&&!ownImages(entry.imageIds,images))tasks[0].issues.push('請附本人e度互動連續截圖，最多5張；圖片內容由教師檢視。');
+  if(i===0&&entry.activity!=='wsq-v1')tasks[0].issues.push('請完成本次WSQ學習單；舊版作答保留於歷史紀錄。');
   if(i===5){if(entry.safety!=='stop')tasks[0].issues.push('異味或葉片卡住時應停止供電並通知教師。');if(entry.energy!=='light-electric-motion')tasks[1].issues.push('請核對光能、電能、動能的轉換順序。');}
   tasks.forEach(t=>t.passed=t.issues.length===0);
   const passed=tasks.every(t=>t.passed),bonus=passed&&tasks.some((_,j)=>entry.aiUse?.[j]?.some(n=>[1,2,3].includes(n)))?5:0;
   return {passed,tasks,issues:tasks.flatMap((t,j)=>t.issues.map(s=>'第'+(j+1)+'題：'+s)),strengths:passed?['資料完整性與可重算的數值已檢核；推理、AI查證品質及正式成績由教師判讀。']:[],bonus,teacherReview:true};
  }
- function progress(lab={},images=[],reference=null){const reports=Array.from({length:6},(_,i)=>review(i,lab.stations?.[i],images,lab,reference));const counts=reports.map((r,i)=>lab.stations?.[i]?.submission?.version===R.version&&lab.stations[i].submission.fingerprint===R.fingerprint(lab.stations[i])?r.tasks.filter(t=>t.passed).length:0);return {reports,counts}}
+ function progress(lab={},images=[],reference=null){const reports=Array.from({length:6},(_,i)=>review(i,lab.stations?.[i],images,lab,reference));const counts=reports.map((r,i)=>W.entryPassed(lab,images)&&lab.stations?.[i]?.submission?.version===R.version&&lab.stations[i].submission.fingerprint===R.fingerprint(lab.stations[i])?r.tasks.filter(t=>t.passed).length:0);return {reports,counts}}
  R.review=review;R.progress=progress;
 })(typeof window==='undefined'?globalThis:window);

@@ -2,9 +2,9 @@
  const f=(key,label,kind='long',options)=>({key,label,kind,options});
  const tasks=[
  [
-  {title:'影片觀察與先行想法',fields:[f('watched','我已完整觀看指定影片，以下觀察先由自己完成','check'),f('observation','影片初步觀察：看見什麼現象？哪些是觀察、哪些是自己的推測？'),f('solarQuestion','我想查證的一個問題與原先猜想')]},
-  {title:'光電轉換與 e度 查證',fields:[f('energyExplanation','說明陽光、太陽能板、儲能與風扇之間的能量轉換'),f('solarClaim','e度 的說法或回應；未使用時記錄自己的查證來源'),f('solarEvidence','我用什麼證據判斷？我採用或修正了什麼？')]},
-  {title:'室內情境的公平比較設計',fields:[f('variable','假設未來可實測，我只改變哪一項條件？為何？'),f('controls','保持不變的設備、負載、時間與環境條件'),f('measurePlan','要量哪些數值、如何記錄及重複比較？室內不能量測的限制是什麼？')]}
+  {title:'W 觀看影片與觀察重點',fields:[f('watched','我已完整觀看指定影片','check'),f('watchNotes','W 影片中我觀察到的重點（11～24字）','short')]},
+  {title:'S 我的結論',fields:[f('conclusion','S 看完影片後，我得到的結論（11～24字）','short')]},
+  {title:'Q 我的提問',fields:[f('question','Q 我還想知道或想進一步查證的問題（11～24字）','short')]}
  ],[
   {title:'讀懂實物標示',fields:[f('labelSource','標示資料來源','select',[['actual','本組行動電源實物'],['teacher','教師提供的標示照片或資料卡']]),f('labelName','器材名稱或資料卡編號','text'),f('capacity','容量（mAh）','number'),f('voltage','該容量對應電壓（V）','number'),f('rated','額定容量與對應電壓；沒有標示請寫未標示','text'),f('output','USB 輸出電壓、電流與規格','text'),f('labelReason','為什麼不同電壓下的 mAh 不能直接比較？')]},
   {title:'先手算 Wh，再查證',fields:[f('labelWh','標示電能（Wh）','number'),f('conversionWork','完整換算式、代入數值、結果與單位','math'),f('conversionReason','說明各數值的意義、換算理由與核對方式')]},
@@ -25,5 +25,8 @@
   {title:'剩餘時間預測系統構想與發表準備',fields:[f('systemInputs','系統需要輸入哪些數據？如何取得？'),f('systemFormula','剩餘時間的公式或運算步驟與單位','math'),f('systemLimits','電量下降、發熱或轉速變動時，系統如何提醒不確定性？'),f('oralAnswer','不看 AI，如何向同學解釋不同電壓的mAh、假設效率與推估限制？')]}
  ]];
  function upgrade(lab={}){if(lab.version==='worksheet-v2')return lab;const next={...lab,version:'worksheet-v2',stations:{},previousVersion:{version:lab.version||'rotation-v1',stations:lab.stations||{}}};for(const [i,entry] of Object.entries(lab.stations||{})){const e={...entry};delete e.submission;e.summary0=e.answer||'';e.aiUse=e.aiUse||{};if(Array.isArray(e.ai))e.aiUse[0]=e.ai;if(i==='2'){e.previousThreeMinuteRows=e.rows||[];e.rows=[]}next.stations[i]=e}return next}
- root.Worksheet={tasks,upgrade};
+ function currentActivities(lab={}){let next=upgrade(lab);const entry=next.stations?.[0];if(entry&&entry.activity!=='wsq-v1')next={...next,stations:{...next.stations,0:{activity:'wsq-v1',aiUse:{}}},activityArchive:{...next.activityArchive,0:[...(next.activityArchive?.[0]||[]),entry]}};return next}
+ function entryReview(entry={},images=[]){const issues=[];if(entry.completed!==true)issues.push('請先完成教師指定的專屬e度設計師互動。');if(entry.correctShown!==true)issues.push('請確認截圖包含最後答對或完成通過的畫面。');if(entry.privacy!==true)issues.push('請確認圖片清楚可讀，並移除無關個資。');const ids=entry.imageIds;if(!Array.isArray(ids)||ids.length<1||ids.length>5||new Set(ids).size!==ids.length||!ids.every(id=>images.some(img=>img.id===id)))issues.push('請選取本人最後答對畫面的截圖，最多5張。');return {passed:issues.length===0,issues,strengths:[],bonus:0}}
+ function entryPassed(lab={},images=[]){const e=lab.entryGate;if(!e?.submission||e.submission.version!=='entry-designer-v1')return false;return e.submission.fingerprint===root.Rotation.fingerprint(e)&&entryReview(e,images).passed}
+ root.Worksheet={tasks,upgrade:currentActivities,total:tasks.reduce((sum,t)=>sum+t.length,0),entryReview,entryPassed,designerUrl:'https://adl.edu.tw/modules_new.php?op=modload&name=schoolReport&file=mission_report_new&mission=QVRPRE8zTjJjPT1B'};
 })(typeof window==='undefined'?globalThis:window);
