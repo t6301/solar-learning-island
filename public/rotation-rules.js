@@ -36,8 +36,10 @@
  const assigned=(group,c)=>route(group)[c.round];
  const editable=(group,i,c)=>c.status==='supplement'||c.status==='running'&&route(group).slice(0,c.round+1).includes(i);
  const accessible=(group,i,c)=>c.status==='supplement'||c.status==='finished'||route(group).slice(0,c.round+1).includes(i);
+ // Draft entry is independent of the teacher timer; submission still uses editable.
+ const writable=(group,i,c)=>accessible(group,i,c);
  const count=value=>(typeof value==='string'?value.match(/[\p{L}\p{N}]/gu):null)?.length||0;
  const lengthIssue=v=>count(v)<11?'內容太少，請增加一些內容，寫成 11～24 字。':count(v)>24?'內容太多，請修正得更簡潔，縮為 11～24 字。':'';
  function fingerprint(entry={}){const e={...entry};delete e.submission;const sorted=Object.fromEntries(Object.keys(e).sort().map(k=>[k,e[k]]));const raw=JSON.stringify(sorted);let h=2166136261;for(let k=0;k<raw.length;k++)h=Math.imul(h^raw.charCodeAt(k),16777619);return (h>>>0).toString(16)}
- root.Rotation={version,names,route,initialClock,clock,control,assigned,editable,accessible,count,lengthIssue,fingerprint};
+ root.Rotation={version,names,route,initialClock,clock,control,assigned,editable,accessible,writable,count,lengthIssue,fingerprint};
 })(typeof window==='undefined'?globalThis:window);
