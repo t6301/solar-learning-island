@@ -1,6 +1,6 @@
 async function rotationClock(env){const row=await env.DB.prepare('SELECT state_json, revision FROM rotation_clock WHERE id = 1').first();return Rotation.clock({...JSON.parse(row.state_json),revision:row.revision})}
-async function rotationSummary(env){const rows=(await env.DB.prepare('SELECT student_id, island, completed_at FROM rotation_completions ORDER BY completed_at, student_id').all()).results||[];const islands=Array.from({length:6},()=>[]);for(const row of rows){const s=ROSTER.find(s=>s.id===row.student_id);if(s&&islands[row.island])islands[row.island].push({id:s.id,seat:s.seat,name:s.name,group:s.group})}return {islands,clock:await rotationClock(env),serverNow:Date.now(),resetVersion:await resetVersion(env)}}
-async function rotationDraft(env,id){const row=await env.DB.prepare('SELECT lab_json, revision FROM rotation_drafts WHERE student_id = ?').bind(id).first();return {lab:row?JSON.parse(row.lab_json):{version:Rotation.version,stations:{}},revision:row?.revision||0}}
+async function rotationSummary(env){const rows=(await env.DB.prepare('SELECT student_id, island, completed_at FROM worksheet_completions ORDER BY completed_at, student_id').all()).results||[];const islands=Array.from({length:6},()=>[]);for(const row of rows){const s=ROSTER.find(s=>s.id===row.student_id);if(s&&islands[row.island])islands[row.island].push({id:s.id,seat:s.seat,name:s.name,group:s.group})}return {islands,clock:await rotationClock(env),serverNow:Date.now(),resetVersion:await resetVersion(env)}}
+async function rotationDraft(env,id){const row=await env.DB.prepare('SELECT lab_json, revision FROM rotation_drafts WHERE student_id = ?').bind(id).first();return {lab:row?Worksheet.upgrade(JSON.parse(row.lab_json)):{version:Rotation.version,stations:{}},revision:row?.revision||0}}
 async function rotationRoute(request,env){
  const path=new URL(request.url).pathname;
  if(path==='/api/rotation/islands'&&request.method==='GET')return json(await rotationSummary(env));
@@ -12,18 +12,18 @@ async function rotationRoute(request,env){
  if(path==='/api/teacher/rotation'&&request.method==='GET'){
   const rows=(await env.DB.prepare('SELECT student_id, lab_json, revision, updated_at FROM rotation_drafts ORDER BY student_id').all()).results||[];
   const allImages=(await env.DB.prepare('SELECT id, student_id, mime_type, size FROM screenshots').all()).results||[];
-  const records=ROSTER.map(s=>{const row=rows.find(r=>r.student_id===s.id),lab=row?JSON.parse(row.lab_json):{stations:{}};const images=allImages.filter(img=>img.student_id===s.id);return {student:s,lab,revision:row?.revision||0,updatedAt:row?.updated_at||null,...Rotation.progress(lab,images)}});
+  const currentClock=await rotationClock(env);const records=ROSTER.map(s=>{const row=rows.find(r=>r.student_id===s.id),lab=row?Worksheet.upgrade(JSON.parse(row.lab_json)):{stations:{}};const images=allImages.filter(img=>img.student_id===s.id);return {student:s,lab,revision:row?.revision||0,updatedAt:row?.updated_at||null,...Rotation.progress(lab,images,currentClock.reference)}});
   return json({...await rotationSummary(env),records});
  }
  if(request.method!=='POST')return json({error:'找不到輪站功能。'},404);
  if(!allowedOrigin(request))return json({error:'請從教學島網站操作。'},403);
- if(Number(request.headers.get('Content-Length')||0)>50000)return json({error:'學習紀錄過長，請精簡後再儲存。'},413);
- const raw=await request.text();if(raw.length>50000)return json({error:'學習紀錄過長。'},413);let body;try{body=JSON.parse(raw)}catch{return json({error:'資料格式錯誤。'},400)}
+ if(Number(request.headers.get('Content-Length')||0)>250000)return json({error:'學習紀錄過長，請精簡後再儲存。'},413);
+ const raw=await request.text();if(raw.length>250000)return json({error:'學習紀錄過長。'},413);let body;try{body=JSON.parse(raw)}catch{return json({error:'資料格式錯誤。'},400)}
  if(teacher&&path==='/api/teacher/rotation'){
   const current=await rotationClock(env);if(body.revision!==current.revision)return json({error:'輪站狀態已更新，請重新讀取看板。'},409);
-  let next;try{next=Rotation.control(current,body.action)}catch(e){return json({error:e.message},400)}
+  let next;try{next=Rotation.control(current,body.action,Date.now(),body)}catch(e){return json({error:e.message},400)}
   const changed=await env.DB.prepare('UPDATE rotation_clock SET state_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ? AND EXISTS (SELECT 1 FROM teacher_sessions WHERE token_hash = ? AND expires_at > ?)').bind(JSON.stringify(next),current.revision,teacher.token_hash,Date.now()).run();
-  if(Number(changed.meta?.changes??changed.changes)!==1)return json({error:'狀態已變更或教師登入到期，請重新讀取。'},409);return json(await rotationSummary(env));
+  if(Number(changed.meta?.changes??changed.changes)!==1)return json({error:'狀態已變更或教師登入到期，請重新讀取。'},409);if(body.action==='reference')await env.DB.prepare('DELETE FROM worksheet_completions WHERE island = 3').run();return json(await rotationSummary(env));
  }
  if(!student||!['/api/rotation/draft','/api/rotation/submit'].includes(path))return json({error:'找不到輪站功能。'},404);
  const lab=body.lab;
@@ -35,12 +35,12 @@ async function rotationRoute(request,env){
  // A client cannot forge submission stamps. Only this endpoint issues a new stamp.
  for(let i=0;i<6;i++){const entry=lab.stations[i];if(!entry)continue;delete entry.submission;const previous=old.lab.stations?.[i];if(previous?.submission&&Rotation.fingerprint(previous)===Rotation.fingerprint(entry))entry.submission=previous.submission}
  let report=null;
- if(isSubmit){const i=body.island;if(!Number.isInteger(i)||i<0||i>5)return json({error:'站別不正確。'},400);if(!Rotation.editable(s.group,i,c))return json({error:'現在不是本組的本站作答時間。草稿已保留，請在本站回合或教師補交模式送出。'},409);report=Rotation.review(i,lab.stations[i],images);if(report.passed)lab.stations[i].submission={version:Rotation.version,fingerprint:Rotation.fingerprint(lab.stations[i]),submittedAt:new Date().toISOString()};else if(lab.stations[i])delete lab.stations[i].submission}
+ if(isSubmit){const i=body.island;if(!Number.isInteger(i)||i<0||i>5)return json({error:'站別不正確。'},400);if(!Rotation.editable(s.group,i,c))return json({error:'現在不是本組的本站作答時間。草稿已保留，請在本站回合或教師補交模式送出。'},409);lab.stations[i]||={};report=Rotation.review(i,lab.stations[i],images,lab,c.reference);lab.stations[i].submission={version:Rotation.version,fingerprint:Rotation.fingerprint(lab.stations[i]),submittedAt:new Date().toISOString()}}
  const now=Date.now();await env.DB.prepare('INSERT INTO rotation_drafts (student_id, lab_json, revision, updated_at) SELECT ?, ?, 0, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?) ON CONFLICT(student_id) DO NOTHING').bind(s.id,JSON.stringify({version:Rotation.version,stations:{}}),now,student.tokenHash,now).run();
  const updated=await env.DB.prepare('UPDATE rotation_drafts SET lab_json = ?, revision = revision + 1, updated_at = ? WHERE student_id = ? AND revision = ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?)').bind(JSON.stringify(lab),now,s.id,body.revision,student.tokenHash,now).run();
  if(Number(updated.meta?.changes??updated.changes)!==1)return json({error:'資料版本或登入已變更，請重新讀取；本機草稿仍保留。'},409);
- const state=Rotation.progress(lab,images),statements=[env.DB.prepare('DELETE FROM rotation_completions WHERE student_id = ? AND EXISTS (SELECT 1 FROM rotation_drafts WHERE student_id = ? AND revision = ?)').bind(s.id,s.id,body.revision+1)];
- for(let i=0;i<6;i++)if(state.counts[i])statements.push(env.DB.prepare('INSERT INTO rotation_completions (student_id, island, completed_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?) AND EXISTS (SELECT 1 FROM rotation_drafts WHERE student_id = ? AND revision = ?) ON CONFLICT(student_id, island) DO NOTHING').bind(s.id,i,now,student.tokenHash,now,s.id,body.revision+1));
+ const state=Rotation.progress(lab,images,c.reference),statements=[env.DB.prepare('DELETE FROM worksheet_completions WHERE student_id = ? AND EXISTS (SELECT 1 FROM rotation_drafts WHERE student_id = ? AND revision = ?)').bind(s.id,s.id,body.revision+1)];
+ for(let i=0;i<6;i++)if(state.counts[i]===Worksheet.tasks[i].length)statements.push(env.DB.prepare('INSERT INTO worksheet_completions (student_id, island, completed_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?) AND EXISTS (SELECT 1 FROM rotation_drafts WHERE student_id = ? AND revision = ?) ON CONFLICT(student_id, island) DO NOTHING').bind(s.id,i,now,student.tokenHash,now,s.id,body.revision+1));
  await env.DB.batch(statements);
  return json({revision:body.revision+1,lab,report,counts:state.counts,...await rotationSummary(env)});
 }
